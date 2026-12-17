@@ -5,6 +5,7 @@ import { Pencil, Paperclip, ChevronRight, ChevronDown, Trash2, ArrowUp, ArrowDow
 import { StatusTag } from "@/components/StatusTag";
 import { saldo, status as calcStatus, totalPago, dentroDoPeriodo, ordenarLinhas } from "@/lib/calculations";
 import { classeDoSaldo } from "@/lib/corSituacao";
+import { totaisDaLista } from "@/lib/totaisLista";
 import { aceitaPagamento, podeEditarNoFormulario } from "@/lib/fornecedores";
 import { estornarTransferenciaAction } from "@/app/contas/actions";
 import { money, formatDataBR, hoje } from "@/lib/format";
@@ -287,6 +288,16 @@ export function LancamentosTable({
 
     return ordenarLinhas(filtradas, sortBy, sortDir);
   }, [lancamentos, pagamentos, filtroStatus, filtroTipo, dataDe, dataAte, busca, hojeStr, sortBy, sortDir]);
+
+  const totais = useMemo(() => totaisDaLista(linhas), [linhas]);
+  const misturaTipos = totais.temEntradas && totais.temSaidas;
+  // Lista de um tipo só mostra a soma como ela é; misturada, o líquido.
+  const somaDoTipo = totais.temEntradas ? totais.entradas : totais.saidas;
+  const totaisValor = misturaTipos ? totais.total.valor : somaDoTipo.valor;
+  const totaisFalta = misturaTipos ? totais.total.falta : somaDoTipo.falta;
+  // Cor de sinal só faz sentido no líquido: negativo é sair mais do que entra.
+  const corTotal = (n: number) =>
+    !misturaTipos ? "" : n < 0 ? "text-[var(--accent-red)]" : "text-[var(--accent-green)]";
 
   return (
     <div>
@@ -624,6 +635,25 @@ export function LancamentosTable({
             </tr>
           )}
         </tbody>
+        {/* Soma só o que está na tela, depois dos filtros. Com entradas e
+            saídas juntas, o total é o líquido (entradas − saídas): somar as
+            duas sem sinal daria um número que não quer dizer nada. Fica
+            grudado no pé da tela para o total aparecer sem rolar a lista. */}
+        {totais.quantidade > 0 && (
+          <tfoot className="sticky bottom-0 bg-[var(--surface-modal)]">
+            <tr className="bg-[var(--tag-azul-bg)] border-t-2 border-[var(--accent-blue)] font-semibold">
+              <td colSpan={6} className="py-3 pl-3 text-xs uppercase">
+                Total{misturaTipos ? " (entradas − saídas)" : ""}
+                <span className="ml-2 font-normal normal-case text-[var(--text-dim)]">
+                  {totais.quantidade} {totais.quantidade === 1 ? "lançamento" : "lançamentos"}
+                </span>
+              </td>
+              <td className={`py-3 pl-4 text-right whitespace-nowrap ${corTotal(totaisValor)}`}>{money(totaisValor)}</td>
+              <td className={`py-3 pl-4 text-right whitespace-nowrap ${corTotal(totaisFalta)}`}>{money(totaisFalta)}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        )}
       </table>
 
       {/* `key` remonta o formulário a cada abertura. Sem ela, os estados que
